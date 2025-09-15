@@ -1,0 +1,116 @@
+---
+title: "Linear Models: MTCars Efficiency Analysis by Transmission Type"
+author: "mbandi"
+date: "2025-09-14"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+### Executive summary, one paragraph.
+
+The objective of this analysis is to discover if there is any difference in the autonomy (or consumption) of cars with manual or automatic transmissions.
+For this purpose the mtcars dataset will be used, which contains data about 11 different performance-related attributes of 32 different cars, with models between 1973 and 1974.
+    
+### Data Load
+```{r load_data_and_libraries, message = 'hide'}
+data("mtcars"); library(dplyr); library(ggplot2);
+```
+
+### Data Exploration
+
+```{r explore_cars01}
+head(mtcars, 3)
+``` 
+Although all the data is numeric, engine (vs) and transmission (am) types are actually factors.
+A boxplot of the mpg by transmission type help us visualize the difference (Figure 1).
+We can do a t.test as a rough way to check if the difference between manual and automatic is actually meaningful.
+```{r explore_cars02}
+automatic <- mtcars %>% filter(am == 0) %>% select(mpg)
+manual <- mtcars %>% filter(am == 1) %>% select(mpg)
+test <- t.test(automatic, manual, paired = FALSE, var.equal = FALSE)
+test$p.value
+test$conf.int
+``` 
+
+### Model Selection
+
+We'll assume the mpg metric has been calculated in an equivalent way for all the observations (cars). There are several factors that may have an impact in the mpg measure (e.g weight or type of motor). We'll use a nested test to try to discard unnecessary variables.
+Weight (wt) and motor type (vs) are seem correlated with mpg, but not that much with each other, for this reason a single model is used.
+Horse Power (hp) and acceleration (qsec) are probably correlated with each other, hence they're tested separately.
+Given the uncertainty about the effects of cyl in mpg, it's tested separately.
+The other variables seem to have little effect on mpg, so they're tested together.
+
+```{r nested_analysis}
+fit01 <- lm(mpg ~ factor(am), mtcars)
+fit03 <- lm(mpg ~ factor(am) + wt + factor(vs), mtcars)
+fit04 <- lm(mpg ~ factor(am) + wt + factor(vs) + hp, mtcars)
+fit05 <- lm(mpg ~ factor(am) + wt + factor(vs) + hp + qsec, mtcars)
+fit06 <- lm(mpg ~ factor(am) + wt + factor(vs) + hp + qsec + cyl, mtcars)
+fit10 <- lm(mpg ~ factor(am) + wt + factor(vs) + hp + qsec + cyl + disp + drat + gear + carb, mtcars)
+anova(fit01, fit03, fit04, fit05, fit06, fit10)
+```
+
+hp it is of significance, although to a lesser extent than wt and vs. Fit04 will be the model selected for the analysis.
+
+Figures 2 to 4 show the residual vs fitted (no heteroscedasticity), a Q-Q plot (fairly normal), and a density plot of the residuals (reasonably bell-shaped curve).
+
+### Quantifying the difference between manual and automatic
+```{r model_summary}
+summary(fit04)$coef
+```
+
+A manual transmission (value 1) on average increases the autonomy of a car in 2.42 mpg over an automatic transmission (value 0). The P-value drops the confidence interval to 90%. The biggest impact, although, is the weight, which has a negative impact of almost 2.6 mpg every 1000 lbs.
+
+### Conclusion
+Weight and horse power have a more meaningful effect on the fuel consumption. There is a change, however, that driving a manual model from 1973-1974 saves 2.42 mpg over an automatic, on average.
+In any case, it's worth to remember that fuel consumption on a manual car will be highly dependent on the driver's skill and style, unlike the other car attributes like weight, engine type or power.
+
+
+
+## Appendix
+```{r plots, eval=FALSE}
+
+mtcars$am <- cut(mtcars$am, 2, labels = c("automatic", "manual"))
+mtcars <- mtcars %>% rename_at('am', ~'Transmission')
+gBoxplot <- ggplot(mtcars, aes(x = Transmission, y = mpg, fill = Transmission)) + 
+    geom_boxplot() + 
+    scale_fill_hue(labels = c("Automatic", "Manual")) + 
+    labs(title = "Average MPG by Transmission Type",
+         caption = "Figure 1")
+gBoxplot
+
+res04 <- resid(fit04)
+plot(fitted(fit04), res04, main = "Residuals vs Fitted", sub = "Figure 2")
+abline(0,0)
+
+qqnorm(res04, main = "Q-Q plot", sub = "Figure 3")
+qqline(res04)
+
+plot(density(res04), main = "Residuals density", sub = "Figure 4")
+
+``` 
+
+```{r print, echo = FALSE, fig.height = 4}
+
+mtcars$am <- cut(mtcars$am, 2, labels = c("automatic", "manual"))
+mtcars <- mtcars %>% rename_at('am', ~'Transmission')
+gBoxplot <- ggplot(mtcars, aes(x = Transmission, y = mpg, fill = Transmission)) + 
+    geom_boxplot() + 
+    scale_fill_hue(labels = c("Automatic", "Manual")) + 
+    labs(title = "Average MPG by Transmission Type",
+         caption = "Figure 1")
+gBoxplot
+
+res04 <- resid(fit04)
+plot(fitted(fit04), res04, main = "Residuals vs Fitted", sub = "Figure 2")
+abline(0,0)
+
+qqnorm(res04, main = "Q-Q plot", sub = "Figure 3")
+qqline(res04)
+
+plot(density(res04), main = "Residuals density", sub = "Figure 4")
+
+``` 
